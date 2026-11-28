@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Utanium
+GenericName=BrainKernel OS
+Comment=BrainKernel OS desktop with a real Chromium browser
+Exec=utanium
+Icon=utanium
+Terminal=false
+Categories=Utility;System;Network;
+StartupWMClass=brainkernel-os

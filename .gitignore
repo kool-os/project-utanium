@@ -1,0 +1,5 @@
+node_modules/
+build/
+*.deb
+*.zip
+.DS_Store
