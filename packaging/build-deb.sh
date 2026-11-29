@@ -1,6 +1,12 @@
 #!/usr/bin/env bash
 # Builds build/utanium_<version>_amd64.deb from this folder plus the Electron
 # binary in node_modules/electron/dist. Needs: dpkg-deb, node.
+#
+# Env (all optional):
+#   DEB_COMPRESS   gzip (default) | zstd | xz     (dpkg does not support lz4 in .deb files)
+#   DEB_LEVEL      compression level, default 9
+#   KEEP_LOCALES   Chromium UI languages to keep, default "en-US"; use "all" to keep every language
+#   MAINTAINER     "Name <mail>" for the package control file
 set -euo pipefail
 cd "$(dirname "$0")/.."
 ROOT="$PWD"
@@ -32,6 +38,18 @@ install -d "$STAGE/DEBIAN" "$STAGE/opt/utanium" "$STAGE/usr/bin" \
 
 # Electron runtime
 cp -a "$DIST/." "$STAGE/opt/utanium/"
+
+# Chromium ships ~50 UI languages (tens of MB). Keep only KEEP_LOCALES (default en-US).
+KEEP="${KEEP_LOCALES:-en-US}"
+if [ "$KEEP" != "all" ] && [ -d "$STAGE/opt/utanium/locales" ]; then
+  for pak in "$STAGE"/opt/utanium/locales/*.pak; do
+    [ -e "$pak" ] || continue
+    base="$(basename "$pak" .pak)"
+    keep=0
+    for l in $KEEP; do [ "$base" = "$l" ] && keep=1; done
+    [ "$keep" = 1 ] || rm -f "$pak"
+  done
+fi
 
 # The app itself: Electron loads resources/app automatically
 install -d "$STAGE/opt/utanium/resources/app"
@@ -81,8 +99,12 @@ printf '%s\n' \
   'exit 0' > "$STAGE/DEBIAN/postrm"
 chmod 755 "$STAGE/DEBIAN/postinst" "$STAGE/DEBIAN/postrm"
 
-echo "==> Building $OUT"
-dpkg-deb --root-owner-group -Zzstd -z6 --build "$STAGE" "$OUT" >/dev/null
+ALGO="${DEB_COMPRESS:-gzip}"
+LEVEL="${DEB_LEVEL:-9}"
+THREADS=()
+if dpkg-deb --help 2>&1 | grep -q -- '--threads-max'; then THREADS=("--threads-max=$(nproc)"); fi
+echo "==> Building $OUT ($ALGO level $LEVEL)"
+dpkg-deb --root-owner-group -Z"$ALGO" -z"$LEVEL" "${THREADS[@]}" --build "$STAGE" "$OUT" >/dev/null
 ls -lh "$OUT"
 echo
 echo "Install with:  sudo apt install $OUT"
