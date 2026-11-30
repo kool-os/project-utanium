@@ -1,58 +1,34 @@
 # Project Utanium
 
-**BrainKernel OS** (a full browser desktop in one HTML file) wrapped in Electron, so its built-in
-browser is real Chromium: no iframe blocking, no CORS proxies, real cookies and logins.
+**BrainKernel OS** (a browser desktop in one HTML file) in Electron, so its browser is real Chromium.
 
-- `brainkernel.html` - the desktop itself
-- `main.js` / `preload.js` - Electron shell and a small, locked-down bridge
-- `packaging/` - `.deb` build script, desktop entry, icon
+## Install (amd64)
 
-Opened in a normal browser, `brainkernel.html` still works and falls back to the proxy browser.
+Supported: every Ubuntu LTS from 24.04 (Noble) on, 26.04 (Resolute) included, plus Linux Mint 22 and
+Debian 12/13. GitHub Actions builds each release and test-installs it on Ubuntu 24.04 and 26.04
+before publishing it.
 
-## Run from source
+    gh release download --repo kool-os/project-utanium --pattern '*.deb'
+    sudo apt install ./utanium_*_amd64.deb
+    utanium
 
-Needs Node 22.12+ (Electron requires it).
+No gh? Grab the .deb from the Releases page instead.
 
-```bash
-npm install --save-dev electron
-npm start
-```
+## Build it yourself
 
-On Ubuntu 24.04 / Linux Mint 22 the Chromium sandbox is often blocked by AppArmor. Either use
-`npm run start:nosandbox`, or make the helper setuid:
+Needs Node 22.12+ and dpkg-deb.
 
-```bash
-sudo chown root node_modules/electron/dist/chrome-sandbox
-sudo chmod 4755 node_modules/electron/dist/chrome-sandbox
-```
+    git clone https://github.com/kool-os/project-utanium.git && cd project-utanium
+    npm install --save-dev electron
+    bash packaging/build-deb.sh
+    sudo apt install ./build/utanium_*_amd64.deb
 
-### CPUs without AVX (e.g. Celeron/Pentium Silver)
+CPU without AVX (Celeron J4005)? If npm install dies with "Illegal instruction", use
+"npm install --save-dev --ignore-scripts electron", then download the Electron zip for your version
+from github.com/electron/electron/releases into node_modules/electron/dist and run
+"echo -n electron > node_modules/electron/path.txt".
 
-npm's Electron installer can crash with `Illegal instruction`. Skip it and fetch the binary by hand:
+## Releases
 
-```bash
-V=$(node -p "require('./node_modules/electron/package.json').version")
-curl -L -o /tmp/electron.zip "https://github.com/electron/electron/releases/download/v$V/electron-v$V-linux-x64.zip"
-mkdir -p node_modules/electron/dist
-unzip -oq /tmp/electron.zip -d node_modules/electron/dist
-echo -n electron > node_modules/electron/path.txt
-```
-
-## Build the .deb
-
-```bash
-npm run build:deb
-sudo apt install ./build/utanium_*_amd64.deb
-utanium
-```
-
-Set `MAINTAINER="Your Name <you@example.com>"` before building to change the package maintainer.
-Attach the `.deb` to a GitHub Release instead of committing it (it is over 100 MB).
-
-## Notes
-
-- Browser tabs use a separate persistent session; camera, mic and location are denied by default
-  (see `main.js` to change that).
-- Sites may still refuse sign-in from embedded browsers.
-
-License: not chosen yet.
+Bump version in package.json and push to main. Add new Ubuntu LTS versions to the test loop in
+.github/workflows/release.yml. A signed APT repo is planned.

@@ -1,0 +1,37 @@
+name: Build .deb
+on:
+  push:
+    branches: [main]
+    paths: [main.js, preload.js, brainkernel.html, package.json, packaging/**, .github/workflows/release.yml]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install Electron
+        run: |
+          npm install --no-audit --no-fund
+          [ -x node_modules/electron/dist/electron ] || node node_modules/electron/install.js
+      - name: Build the .deb
+        run: DEB_COMPRESS=xz DEB_LEVEL=9 bash packaging/build-deb.sh
+      - name: Test install on every supported Ubuntu LTS
+        run: |
+          for img in ubuntu:24.04 ubuntu:26.04; do
+            echo "=== $img ==="
+            docker run --rm -e DEBIAN_FRONTEND=noninteractive -v "$PWD/build:/b:ro" "$img" bash -ec \
+              'apt-get update -qq && apt-get install -y -qq /b/*.deb && . /etc/os-release && echo "$PRETTY_NAME: $(dpkg-query -W utanium)" && /opt/utanium/electron --no-sandbox --version'
+          done
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          V="$(node -p "require('./package.json').version")"
+          F="build/utanium_${V}_amd64.deb"
+          if gh release view "v$V" >/dev/null 2>&1; then gh release upload "v$V" "$F" --clobber
+          else gh release create "v$V" "$F" --target "$GITHUB_SHA" --title "Utanium $V" --notes "Built by GitHub Actions and test-installed on Ubuntu 24.04 and 26.04. Install: sudo apt install ./$(basename "$F")"; fi
