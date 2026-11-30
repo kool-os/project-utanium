@@ -101,8 +101,13 @@ if command -v gtk-update-icon-cache >/dev/null 2>&1; then gtk-update-icon-cache 
 /usr/bin/utanium
 /usr/share/applications/utanium.desktop
 /usr/share/icons/hicolor/scalable/apps/utanium.svg
+
+%changelog
+* Mon Nov 30 2026 kool-os-dev <ssd@users.noreply.github.com> - %{version}-1
+- Package Utanium for Fedora.
 SPEC
 
 rpmbuild -bb --define "_topdir $TOPDIR" --define "_rpmdir $OUT" \
-  --define "pkg_version $VERSION" "$TOPDIR/SPECS/utanium.spec"
+  --define "pkg_version $VERSION" --define "__os_install_post %{nil}" \
+  "$TOPDIR/SPECS/utanium.spec"
 find "$OUT" -type f -name 'utanium-*.rpm' -print
