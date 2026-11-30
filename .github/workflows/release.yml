@@ -123,6 +123,7 @@ jobs:
           gpg "${GPG_ARGS[@]}" --clearsign --output site/dists/stable/InRelease site/dists/stable/Release
           gpg "${GPG_ARGS[@]}" --detach-sign --output site/dists/stable/Release.gpg site/dists/stable/Release
           docker run --rm -v "$PWD/site:/repo" fedora:latest bash -ec 'dnf install -y createrepo_c && createrepo_c /repo/rpm/x86_64'
+          sudo chown -R "$(id -u):$(id -g)" site/rpm/x86_64
           gpg "${GPG_ARGS[@]}" --armor --detach-sign --output site/rpm/x86_64/repodata/repomd.xml.asc site/rpm/x86_64/repodata/repomd.xml
       - name: Configure GitHub Pages
         if: env.APT_GPG_PRIVATE_KEY != ''
