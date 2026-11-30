@@ -1,0 +1,8 @@
+[utanium]
+name=Utanium
+baseurl=https://kool-os.github.io/project-utanium/rpm/x86_64/
+enabled=1
+repo_gpgcheck=1
+gpgcheck=0
+gpgkey=https://kool-os.github.io/project-utanium/utanium-rpm-key.asc
+metadata_expire=6h

@@ -2,15 +2,14 @@
 
 **BrainKernel OS** (a browser desktop in one HTML file) in Electron, so its browser is real Chromium.
 
-## Install (amd64)
+## Install (x86_64)
 
-Supported: every Ubuntu LTS from 24.04 (Noble) on, 26.04 (Resolute) included, plus Linux Mint 22 and
-Debian 12/13. GitHub Actions builds each release and test-installs it on Ubuntu 24.04 and 26.04
-before publishing it.
+Supported on x86_64: Ubuntu 24.04 and newer, Debian 12/13, Linux Mint 22, and Fedora. GitHub Actions
+builds a `.deb` and an `.rpm` for each release and checks installation on Ubuntu, Debian, and Fedora.
 
 ### APT repository
 
-When repository publishing is configured, install the published keyring and add the Utanium source:
+On Ubuntu, Debian, and Linux Mint, install the published keyring and add the Utanium source:
 
 ```sh
 curl -fsSL https://kool-os.github.io/project-utanium/utanium-archive-keyring.gpg \
@@ -31,7 +30,19 @@ open **Pages** and select **GitHub Actions** as the deployment source. The relea
 signs `dists/stable/Release`, `InRelease`, and `Release.gpg`, and exports `utanium-archive-keyring.gpg`.
 Publishing is skipped until a private-key secret is configured. Never commit or expose the private key.
 
-### Install a .deb directly
+### Fedora (DNF)
+
+Add the repository and install Utanium:
+
+```sh
+sudo curl -fsSL https://kool-os.github.io/project-utanium/utanium.repo \
+  -o /etc/yum.repos.d/utanium.repo
+sudo dnf install utanium
+```
+
+DNF verifies the signed repository metadata and may ask to import the Utanium signing key the first time.
+
+### Install a package directly
 
 ```sh
 gh release download --repo kool-os/project-utanium --pattern '*.deb'
@@ -39,19 +50,29 @@ sudo apt install ./utanium_*_amd64.deb
 utanium
 ```
 
-No `gh`? Download the `.deb` from the Releases page instead.
+On Fedora, download the `.rpm` asset from the Releases page and install it with `sudo dnf install ./utanium-*.rpm`.
+
+No `gh`? Download the `.deb` or `.rpm` from the Releases page instead.
 
 ## Build it yourself
 
-Needs Node 22.12+ and dpkg-deb.
+Needs Node 22.12+ and `dpkg-deb` for the Debian package. Build the RPM on Fedora with `rpm-build` installed.
 
 ```sh
 git clone https://github.com/kool-os/project-utanium.git
 cd project-utanium
 npm install --save-dev electron
 bash packaging/build-deb.sh
-sudo apt install ./build/utanium_*_amd64.deb
 ```
+
+On Fedora, build the RPM with:
+
+```sh
+sudo dnf install rpm-build
+bash packaging/build-rpm.sh
+```
+
+The RPM is written to `build/rpm/x86_64/`.
 
 CPU without AVX (Celeron J4005)? If npm install dies with "Illegal instruction", use
 `npm install --save-dev --ignore-scripts electron`, then download the Electron zip for your version
@@ -60,7 +81,6 @@ from github.com/electron/electron/releases into `node_modules/electron/dist` and
 
 ## Releases
 
-Bump the version in `package.json` and push to `main`. Add new Ubuntu LTS versions to the test loop in
-`.github/workflows/release.yml`. The release workflow verifies package installation and the Electron
-executable without trying to launch a graphical app in a headless container. It also publishes the
-signed `stable` APT repository to GitHub Pages when `APT_GPG_PRIVATE_KEY` is configured.
+Bump the version in `package.json` and push to `main`. The release workflow verifies package
+installation on supported Ubuntu, Debian, and Fedora versions, publishes `.deb` and `.rpm` assets,
+and publishes signed APT and DNF repositories to GitHub Pages when `APT_GPG_PRIVATE_KEY` is configured.

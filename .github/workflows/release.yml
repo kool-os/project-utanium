@@ -1,4 +1,4 @@
-name: Build .deb
+name: Build Linux packages
 on:
   push:
     branches: [main]
@@ -20,6 +20,8 @@ jobs:
           [ -x node_modules/electron/dist/electron ] || node node_modules/electron/install.js
       - name: Build the .deb
         run: DEB_COMPRESS=xz DEB_LEVEL=9 bash packaging/build-deb.sh
+      - name: Build the Fedora RPM
+        run: docker run --rm -v "$PWD:/src" -w /src fedora:latest bash -ec 'dnf install -y rpm-build && bash packaging/build-rpm.sh'
       - name: Test install on every supported Ubuntu LTS
         run: |
           for img in ubuntu:24.04 ubuntu:26.04; do
@@ -27,11 +29,28 @@ jobs:
             docker run --rm -e DEBIAN_FRONTEND=noninteractive -v "$PWD/build:/b:ro" "$img" bash -ec \
               'apt-get update -qq && apt-get install -y -qq /b/*.deb && . /etc/os-release && echo "$PRETTY_NAME: $(dpkg-query -W utanium)" && ELECTRON_RUN_AS_NODE=1 /opt/utanium/electron -p "process.versions.electron"'
           done
+      - name: Test install on Debian 12 and 13
+        run: |
+          for img in debian:12 debian:13; do
+            echo "=== $img ==="
+            docker run --rm -e DEBIAN_FRONTEND=noninteractive -v "$PWD/build:/b:ro" "$img" bash -ec \
+              'apt-get update -qq && apt-get install -y -qq /b/*.deb && . /etc/os-release && echo "$PRETTY_NAME: $(dpkg-query -W utanium)" && ELECTRON_RUN_AS_NODE=1 /opt/utanium/electron -p "process.versions.electron"'
+          done
+      - name: Test install on Fedora
+        run: |
+          docker run --rm -v "$PWD/build:/b:ro" fedora:latest bash -ec \
+            'dnf install -y /b/rpm/x86_64/*.rpm && rpm -q utanium && ELECTRON_RUN_AS_NODE=1 /opt/utanium/electron -p "process.versions.electron"'
       - name: Keep package for APT publishing
         uses: actions/upload-artifact@v4
         with:
           name: utanium-deb
           path: build/utanium_*.deb
+          if-no-files-found: error
+      - name: Keep RPM for Fedora repository publishing
+        uses: actions/upload-artifact@v4
+        with:
+          name: utanium-rpm
+          path: build/rpm/x86_64/utanium-*.rpm
           if-no-files-found: error
       - name: Publish release
         env:
@@ -39,8 +58,8 @@ jobs:
         run: |
           V="$(node -p "require('./package.json').version")"
           F="build/utanium_${V}_amd64.deb"
-          if gh release view "v$V" >/dev/null 2>&1; then gh release upload "v$V" "$F" --clobber
-          else gh release create "v$V" "$F" --target "$GITHUB_SHA" --title "Utanium $V" --notes "Built by GitHub Actions and test-installed on Ubuntu 24.04 and 26.04. Install: sudo apt install ./$(basename "$F")"; fi
+          if gh release view "v$V" >/dev/null 2>&1; then gh release upload "v$V" "$F" build/rpm/x86_64/*.rpm --clobber
+          else gh release create "v$V" "$F" build/rpm/x86_64/*.rpm --target "$GITHUB_SHA" --title "Utanium $V" --notes "Packages built and test-installed on Ubuntu, Debian, and Fedora. Debian/Ubuntu: configure the APT repository from the README. Fedora: sudo dnf install utanium after adding utanium.repo."; fi
 
   publish-apt:
     needs: build
@@ -62,12 +81,18 @@ jobs:
       - name: Check out repository
         if: env.APT_GPG_PRIVATE_KEY != ''
         uses: actions/checkout@v4
-      - name: Download package
+      - name: Download Debian package
         if: env.APT_GPG_PRIVATE_KEY != ''
         uses: actions/download-artifact@v4
         with:
           name: utanium-deb
-          path: apt-site/pool/main/u/utanium
+          path: site/pool/main/u/utanium
+      - name: Download Fedora package
+        if: env.APT_GPG_PRIVATE_KEY != ''
+        uses: actions/download-artifact@v4
+        with:
+          name: utanium-rpm
+          path: site/rpm/x86_64
       - name: Build and sign APT repository
         if: env.APT_GPG_PRIVATE_KEY != ''
         env:
@@ -83,8 +108,10 @@ jobs:
             exit 1
           fi
 
-          gpg --batch --export "$KEY_ID" > apt-site/utanium-archive-keyring.gpg
-          python3 packaging/make-apt-repo.py apt-site stable
+          gpg --batch --export "$KEY_ID" > site/utanium-archive-keyring.gpg
+          gpg --batch --armor --export "$KEY_ID" > site/utanium-rpm-key.asc
+          install -m 644 packaging/utanium.repo site/utanium.repo
+          python3 packaging/make-apt-repo.py site stable
 
           GPG_ARGS=(--batch --yes --pinentry-mode loopback --local-user "${KEY_ID}!")
           if [ -n "$APT_GPG_PASSPHRASE" ]; then
@@ -93,8 +120,10 @@ jobs:
             printf '%s' "$APT_GPG_PASSPHRASE" > "$PASS_FILE"
             GPG_ARGS+=(--passphrase-file "$PASS_FILE")
           fi
-          gpg "${GPG_ARGS[@]}" --clearsign --output apt-site/dists/stable/InRelease apt-site/dists/stable/Release
-          gpg "${GPG_ARGS[@]}" --detach-sign --output apt-site/dists/stable/Release.gpg apt-site/dists/stable/Release
+          gpg "${GPG_ARGS[@]}" --clearsign --output site/dists/stable/InRelease site/dists/stable/Release
+          gpg "${GPG_ARGS[@]}" --detach-sign --output site/dists/stable/Release.gpg site/dists/stable/Release
+          docker run --rm -v "$PWD/site:/repo" fedora:latest bash -ec 'dnf install -y createrepo_c && createrepo_c /repo/rpm/x86_64'
+          gpg "${GPG_ARGS[@]}" --armor --detach-sign --output site/rpm/x86_64/repodata/repomd.xml.asc site/rpm/x86_64/repodata/repomd.xml
       - name: Configure GitHub Pages
         if: env.APT_GPG_PRIVATE_KEY != ''
         uses: actions/configure-pages@v5
@@ -102,7 +131,7 @@ jobs:
         if: env.APT_GPG_PRIVATE_KEY != ''
         uses: actions/upload-pages-artifact@v3
         with:
-          path: apt-site
+          path: site
       - name: Deploy to GitHub Pages
         if: env.APT_GPG_PRIVATE_KEY != ''
         id: deployment
