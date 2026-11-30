@@ -125,6 +125,9 @@ jobs:
           docker run --rm -v "$PWD/site:/repo" fedora:latest bash -ec 'dnf install -y createrepo_c && createrepo_c /repo/rpm/x86_64'
           sudo chown -R "$(id -u):$(id -g)" site/rpm/x86_64
           gpg "${GPG_ARGS[@]}" --armor --detach-sign --output site/rpm/x86_64/repodata/repomd.xml.asc site/rpm/x86_64/repodata/repomd.xml
+      - name: Generate browseable directory indexes
+        if: env.APT_GPG_PRIVATE_KEY != ''
+        run: python3 packaging/make-indexes.py site
       - name: Configure GitHub Pages
         if: env.APT_GPG_PRIVATE_KEY != ''
         uses: actions/configure-pages@v5
