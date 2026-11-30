@@ -41,6 +41,9 @@ tar -C "$TOPDIR/SOURCES" -czf "$TOPDIR/SOURCES/utanium-$VERSION.tar.gz" "utanium
 rm -rf "$SOURCE"
 
 cat > "$TOPDIR/SPECS/utanium.spec" <<'SPEC'
+%global debug_package %{nil}
+%global __debug_install_post %{nil}
+
 Name:           utanium
 Version:        %{pkg_version}
 Release:        1%{?dist}
@@ -108,6 +111,5 @@ if command -v gtk-update-icon-cache >/dev/null 2>&1; then gtk-update-icon-cache 
 SPEC
 
 rpmbuild -bb --define "_topdir $TOPDIR" --define "_rpmdir $OUT" \
-  --define "pkg_version $VERSION" --define "__os_install_post %{nil}" \
-  "$TOPDIR/SPECS/utanium.spec"
+  --define "pkg_version $VERSION" "$TOPDIR/SPECS/utanium.spec"
 find "$OUT" -type f -name 'utanium-*.rpm' -print
