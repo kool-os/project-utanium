@@ -4,8 +4,9 @@
 
 ## Install (x86_64)
 
-Supported on x86_64: Ubuntu 24.04 and newer, Debian 12/13, Linux Mint 22, and Fedora. GitHub Actions
-builds a `.deb` and an `.rpm` for each release and checks installation on Ubuntu, Debian, and Fedora.
+Supported on x86_64: Ubuntu 24.04 and newer, Debian 12/13, Linux Mint 22 and 27 (including XFCE), and
+Fedora. The Mint 27 package check uses its Ubuntu 26.04 base. GitHub Actions builds a `.deb` and an
+`.rpm` for each release and checks installation on Ubuntu, Debian, and Fedora.
 
 ### APT repository
 
