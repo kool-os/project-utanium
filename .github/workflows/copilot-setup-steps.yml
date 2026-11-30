@@ -1,0 +1,17 @@
+Fix `kool-os/project-utanium` and open a pull request against `main`.
+
+Required fixes:
+1. Update `.github/workflows/release.yml` so the Ubuntu 24.04 and 26.04 Docker test does not launch Electron without an X display.
+2. Replace `/opt/utanium/electron --no-sandbox --version` with reliable checks that the `utanium` package is installed and `/opt/utanium/electron` exists and is executable.
+3. Complete the signed `stable` APT repository setup:
+   - Review and fix `packaging/make-apt-repo.py`.
+   - Publish through GitHub Pages only when valid signing secrets are available.
+   - Support `APT_GPG_PRIVATE_KEY` and optional `APT_GPG_PASSPHRASE`.
+   - Generate Packages, Packages.gz, Packages.xz, Release, InRelease, Release.gpg, and the public keyring.
+   - Ensure GitHub Pages has the required permissions.
+4. Update `README.md` with installation instructions for the APT repository and the required Pages/secrets setup.
+5. Validate the workflow syntax and APT repository layout where possible.
+6. Do not publish unsigned repository metadata or expose private GPG key material.
+
+Run the relevant checks, summarize the changes, and open a PR titled:
+`Fix headless package tests and publish signed APT repository`
