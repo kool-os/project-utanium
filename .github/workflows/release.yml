@@ -27,6 +27,12 @@ jobs:
             docker run --rm -e DEBIAN_FRONTEND=noninteractive -v "$PWD/build:/b:ro" "$img" bash -ec \
               'apt-get update -qq && apt-get install -y -qq /b/*.deb && . /etc/os-release && echo "$PRETTY_NAME: $(dpkg-query -W utanium)" && /opt/utanium/electron --no-sandbox --version'
           done
+      - name: Keep package for APT publishing
+        uses: actions/upload-artifact@v4
+        with:
+          name: utanium-deb
+          path: build/utanium_*.deb
+          if-no-files-found: error
       - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -35,3 +41,69 @@ jobs:
           F="build/utanium_${V}_amd64.deb"
           if gh release view "v$V" >/dev/null 2>&1; then gh release upload "v$V" "$F" --clobber
           else gh release create "v$V" "$F" --target "$GITHUB_SHA" --title "Utanium $V" --notes "Built by GitHub Actions and test-installed on Ubuntu 24.04 and 26.04. Install: sudo apt install ./$(basename "$F")"; fi
+
+  publish-apt:
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    env:
+      APT_GPG_PRIVATE_KEY: ${{ secrets.APT_GPG_PRIVATE_KEY }}
+      APT_GPG_PASSPHRASE: ${{ secrets.APT_GPG_PASSPHRASE }}
+    steps:
+      - name: Skip when signing key is not configured
+        if: env.APT_GPG_PRIVATE_KEY == ''
+        run: echo 'APT_GPG_PRIVATE_KEY is not configured; skipping APT repository publishing.'
+      - name: Check out repository
+        if: env.APT_GPG_PRIVATE_KEY != ''
+        uses: actions/checkout@v4
+      - name: Download package
+        if: env.APT_GPG_PRIVATE_KEY != ''
+        uses: actions/download-artifact@v4
+        with:
+          name: utanium-deb
+          path: apt-site/pool/main/u/utanium
+      - name: Build and sign APT repository
+        if: env.APT_GPG_PRIVATE_KEY != ''
+        env:
+          GNUPGHOME: ${{ runner.temp }}/utanium-gnupg
+        run: |
+          set -euo pipefail
+          install -d -m 700 "$GNUPGHOME"
+          printf '%s' "$APT_GPG_PRIVATE_KEY" | gpg --batch --import
+
+          KEY_ID="$(gpg --batch --with-colons --list-secret-keys | awk -F: '$1 == "fpr" { print $10; exit }')"
+          if [ -z "$KEY_ID" ]; then
+            echo 'APT_GPG_PRIVATE_KEY did not contain a usable signing key.' >&2
+            exit 1
+          fi
+
+          gpg --batch --export "$KEY_ID" > apt-site/utanium-archive-keyring.gpg
+          python3 packaging/make-apt-repo.py apt-site stable
+
+          GPG_ARGS=(--batch --yes --pinentry-mode loopback --local-user "${KEY_ID}!")
+          if [ -n "$APT_GPG_PASSPHRASE" ]; then
+            PASS_FILE="$RUNNER_TEMP/utanium-gpg-passphrase"
+            umask 077
+            printf '%s' "$APT_GPG_PASSPHRASE" > "$PASS_FILE"
+            GPG_ARGS+=(--passphrase-file "$PASS_FILE")
+          fi
+          gpg "${GPG_ARGS[@]}" --clearsign --output apt-site/dists/stable/InRelease apt-site/dists/stable/Release
+          gpg "${GPG_ARGS[@]}" --detach-sign --output apt-site/dists/stable/Release.gpg apt-site/dists/stable/Release
+      - name: Configure GitHub Pages
+        if: env.APT_GPG_PRIVATE_KEY != ''
+        uses: actions/configure-pages@v5
+      - name: Upload Pages artifact
+        if: env.APT_GPG_PRIVATE_KEY != ''
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: apt-site
+      - name: Deploy to GitHub Pages
+        if: env.APT_GPG_PRIVATE_KEY != ''
+        id: deployment
+        uses: actions/deploy-pages@v4
