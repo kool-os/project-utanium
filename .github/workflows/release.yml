@@ -21,7 +21,7 @@ jobs:
       - name: Build the .deb
         run: DEB_COMPRESS=xz DEB_LEVEL=9 bash packaging/build-deb.sh
       - name: Build the Fedora RPM
-        run: docker run --rm -v "$PWD:/src" -w /src fedora:latest bash -ec 'dnf install -y rpm-build && bash packaging/build-rpm.sh'
+        run: docker run --rm -v "$PWD:/src" -w /src fedora:latest bash -ec 'dnf install -y rpm-build python3 && bash packaging/build-rpm.sh'
       - name: Test install on every supported Ubuntu LTS
         run: |
           for img in ubuntu:24.04 ubuntu:26.04; do
